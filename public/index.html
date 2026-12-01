@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shared Inbox Copilots | Pixel AI Solutions</title>
+  <meta name="description" content="Shared inbox copilot interactive workflow demo by Pixel AI Solutions. Sample data only.">
+  <link rel="icon" href="/pixel-p.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="pxd pxd-brand">
+    <a href="https://pixelaisolutions.com"><img src="/pixel-p.svg" width="25" height="40" alt="">Pixel AI Solutions</a>
+    <a class="pxd-back" href="https://pixelaisolutions.com/services#shared-inbox-video">&larr; Back to services</a>
+  </header>
+
+  <main class="pxd">
+    <section class="pxd-hero">
+      <span class="pxd-badge">Mock demo &middot; sample data</span>
+      <h1>Every email has an owner, a summary, a draft reply and a deadline.</h1>
+      <p>Try a shared inbox copilot. Watch an email get routed with the reason shown, review the summary and the prepared reply, see which threads are about to miss their deadline, and see how owners, approvals and routing rules keep two people from answering the same email.</p>
+    </section>
+    <ol class="pxd-steps"><li>Choose your role</li><li>Route, review, reply</li><li>Check deadlines and the record</li></ol>
+    <p class="pxd-sample-note">This demo runs on invented data (Larkspur Property Services and fictional customers) with a fixed sample time of Tuesday 1 Dec, 10:00. Routing, summaries and draft replies come from fixed rules and templates, not a language model, and nothing is ever sent: a person reviews every reply, and no email leaves your browser. A live copilot connects your own inbox and systems, uses your categories, routing rules, response targets and tone of voice, and can use a language model with the same review steps.</p>
+
+    <div class="pxd-columns">
+      <aside class="pxd-panel" aria-labelledby="who-title">
+        <h2 id="who-title">1. Who are you?</h2>
+        <div class="pxd-roles" id="roles" role="group" aria-label="Working as"></div>
+        <p class="pxd-small" id="role-note"></p>
+        <h3>Your brand colour</h3>
+        <div class="pxd-swatches" id="swatches" role="group" aria-label="Inbox brand colour"></div>
+        <h3>Guided walk-throughs</h3>
+        <div class="pxd-list" id="scenarios"></div>
+        <div class="pxd-actions"><button type="button" class="pxd-secondary" id="reset">Reset the demo</button></div>
+      </aside>
+
+      <section class="pxd-stage" aria-label="Shared inbox copilot">
+        <div class="pxd-caption" id="caption" role="status" aria-live="polite" hidden></div>
+        <div class="si" id="portal"></div>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
