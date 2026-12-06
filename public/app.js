@@ -1,4 +1,5 @@
-import { FIRM, USERS, CATEGORIES, STATUS, FILTERS, SAMPLE_EMAILS, SCENARIOS, MAX_BODY, newState, act, inbox, filterCounts, flagged, deadlineState, checkDraft, history, auditFor, fmtT, fmtDur, resolveId, runStep } from './engine.js';
+import { FIRM, USERS, CATEGORIES, STATUS, FILTERS, SAMPLE_EMAILS, SCENARIOS, MAX_BODY, newState, act, inbox, filterCounts, flagged, deadlineState, checkDraft, history, auditFor, fmtT, fmtDur, resolveId, runStep, aiApply, aiSetDraft, AI_MIN_CONFIDENCE } from './engine.js';
+import { aiStatus, aiTriage, aiDraft, parseEmail } from './ai-client.js';
 
 const $ = (id) => document.getElementById(id);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -18,6 +19,7 @@ const h = (tag, props, ...kids) => {
 const COLOURS = [['#1f5fbf', '#e8f0fc', 'Blue'], ['#0f766e', '#e2f4f1', 'Teal'], ['#b45309', '#fdf1e1', 'Amber']];
 let S = newState(), who = 'aisha', tab = 'inbox', toast = null, accent = 0, filter = 'open', sel = 'T-202', warn = null, composing = false;
 let drafts = {}, token = 0, focusKey = null;
+let AI = { live: false, label: null, checked: false }, aiBusy = {};
 const user = () => USERS[who];
 
 function renderControls() {
@@ -35,14 +37,32 @@ function field(key, props, tag = 'input', kids = []) {
 const chip = (cls, text) => h('span', { class: 'si-chip ' + cls }, text);
 const run = (action, payload, after) => { const r = act(S, who, action, payload); toast = { ok: r.ok, text: r.ok ? r.message : r.reason }; if (r.ok) after?.(r); render(); return r; };
 const dchip = (d) => d ? chip(d.state === 'overdue' ? 'bad' : d.state === 'atrisk' ? 'warn' : 'plain', d.state === 'overdue' ? `Overdue by ${fmtDur(d.left)}` : d.state === 'atrisk' ? `Due in ${fmtDur(d.left)}` : `Due ${fmtT(d.due)}`) : null;
-const pick = (id) => { sel = id; toast = null; const r = act(S, who, 'open', { id }); warn = r.ok && r.warning ? { id, text: r.warning } : null; render(); };
+const pick = (id) => { sel = id; toast = null; const r = act(S, who, 'open', { id }); warn = r.ok && r.warning ? { id, text: r.warning } : null; render(); const t = S.threads.find((x) => x.id === id); if (t && !t.ai) analyse(t); };
+const agentName = (t) => (t.owner ? USERS[t.owner].short : user().short);
+const catList = () => Object.entries(CATEGORIES).filter(([k]) => k !== 'triage').map(([id, c]) => ({ id, label: c.label, keywords: S.rules[id] }));
+async function analyse(t) {
+  if (!AI.live || aiBusy[t.id] || t.status === 'filtered') return;
+  aiBusy[t.id] = 'reading'; t.aiError = null; render();
+  try { const out = await aiTriage(t, catList(), agentName(t)); aiApply(S, who, t.id, { ...out.result, provider: out.provider }); }
+  catch (e) { t.aiError = e.reason === 'rate_limited' ? 'The AI is busy right now (rate limit). Try again in a minute.' : 'The AI did not respond. The rules-based summary is shown instead.'; }
+  delete aiBusy[t.id]; render();
+}
+const TONES = [['friendly', 'Friendlier'], ['formal', 'More formal'], ['brief', 'Shorter']];
+async function rewrite(t, tone, dk) {
+  if (!AI.live || aiBusy[t.id]) return; aiBusy[t.id] = 'drafting'; render();
+  const current = tone ? (drafts[dk] ?? t.draft.text) : null;
+  try { const out = await aiDraft(t, tone, agentName(t), current); const r = aiSetDraft(S, who, t.id, out.draft, out.provider, tone ? TONES.find((x) => x[0] === tone)[1].toLowerCase() : null); toast = { ok: r.ok, text: r.ok ? r.message : r.reason }; if (r.ok) delete drafts[dk]; }
+  catch (e) { toast = { ok: false, text: e.reason === 'rate_limited' ? 'The AI is busy right now (rate limit). Try again in a minute.' : 'The AI did not respond. Your draft is unchanged.' }; }
+  delete aiBusy[t.id]; render();
+}
+const aiBadge = () => (!AI.checked ? chip('plain', 'Checking AI…') : AI.live ? chip('ok', `AI on · ${AI.label}`) : chip('plain', 'AI off · rules only'));
 
 function render() {
   const tabs = [['inbox', 'Inbox'], ['rules', 'Routing rules'], ['activity', 'Activity']];
   const portal = $('portal'); portal.style.setProperty('--accent', COLOURS[accent][0]); portal.style.setProperty('--accent-soft', COLOURS[accent][1]);
   portal.replaceChildren(...[
     h('div', { class: 'si-top' }, h('div', { class: 'si-logo', 'aria-hidden': 'true' }, 'L'), h('div', { class: 'si-brand' }, h('strong', null, FIRM), h('span', null, 'Shared inbox: support@')), h('div', { class: 'si-user' }, `${user().name} · ${user().title}`, h('br'), `Sample time: ${fmtT(S.now)}`)),
-    h('div', { class: 'si-tabs', role: 'tablist' }, tabs.map(([k, label]) => h('button', { type: 'button', class: 'si-tab', role: 'tab', 'aria-selected': String(tab === k), onclick: () => { tab = k; toast = null; render(); } }, label))),
+    h('div', { class: 'si-tabs', role: 'tablist' }, tabs.map(([k, label]) => h('button', { type: 'button', class: 'si-tab', role: 'tab', 'aria-selected': String(tab === k), onclick: () => { tab = k; toast = null; render(); } }, label)), h('span', { class: 'si-ai' }, aiBadge())),
     toast ? h('div', { class: 'si-toast ' + (toast.ok ? 'ok' : 'bad'), role: 'status' }, toast.text) : null,
     h('div', { class: 'si-body', role: 'tabpanel' }, tab === 'inbox' ? inboxPanel() : tab === 'rules' ? rulesPanel() : activityPanel()),
   ].filter(Boolean));
@@ -68,10 +88,12 @@ function inboxPanel() {
 }
 function compose() {
   const f = (k, label, props, tag) => h('div', { class: 'si-field' }, h('label', { for: 'c:' + k }, label), field('c:' + k, { id: 'c:' + k, class: 'si-input', ...props }, tag));
-  return h('div', { class: 'si-card' }, h('h3', null, 'Add a sample email'), h('p', { class: 'si-sub' }, 'Pretend a customer just wrote in. It is routed using the rules on the next tab.'),
+  return h('div', { class: 'si-card' }, h('h3', null, 'Add an email'), h('p', { class: 'si-sub' }, AI.live ? `Paste a real email or use a sample. The rules route it first, then ${AI.label} reads it, suggests a category, pulls out the details and drafts a reply.` : 'Paste a real email or use a sample. It is routed using the rules on the next tab.'),
+    h('div', { class: 'si-field' }, h('label', { for: 'c:raw' }, 'Paste a whole email (optional)'), field('c:raw', { id: 'c:raw', class: 'si-input', placeholder: 'From: Jane Doe <jane@example.com>\nSubject: Leaking tap in flat 3A\n\nHi, the kitchen tap has been leaking since…', style: 'min-height:80px' }, 'textarea'),
+      h('div', { class: 'si-actions', style: 'margin:6px 0 0' }, h('button', { type: 'button', class: 'si-btn ghost small', onclick: () => { const e = parseEmail(drafts['c:raw']); if (!e.body) { toast = { ok: false, text: 'Paste an email first.' }; render(); return; } drafts['c:from'] = e.from || drafts['c:from'] || ''; drafts['c:subject'] = e.subject || (e.body.split(/[.!?\n]/)[0] || '').slice(0, 80); drafts['c:body'] = e.body.slice(0, MAX_BODY); drafts['c:email'] = e.email; toast = { ok: true, text: 'Filled in from the pasted email. Check the fields, then receive it.' }; render(); } }, 'Fill in from pasted email'))),
     h('div', { class: 'si-actions', style: 'margin:0 0 10px' }, SAMPLE_EMAILS.map((s, i) => h('button', { type: 'button', class: 'si-btn ghost small', onclick: () => { drafts['c:from'] = s.from; drafts['c:subject'] = s.subject; drafts['c:body'] = s.body; render(); } }, `Sample ${i + 1}`))),
     f('from', 'From (name)', { maxlength: 40 }), f('subject', 'Subject', { maxlength: 100 }), f('body', 'Message', { maxlength: MAX_BODY, style: 'min-height:90px' }, 'textarea'),
-    h('div', { class: 'si-actions' }, h('button', { type: 'button', class: 'si-btn', onclick: () => run('receive', { from: drafts['c:from'], subject: drafts['c:subject'], body: drafts['c:body'] }, (r) => { drafts['c:from'] = drafts['c:subject'] = drafts['c:body'] = ''; composing = false; filter = 'open'; sel = r.id; }) }, 'Receive email')));
+    h('div', { class: 'si-actions' }, h('button', { type: 'button', class: 'si-btn', onclick: () => run('receive', { from: drafts['c:from'], subject: drafts['c:subject'], body: drafts['c:body'], email: drafts['c:email'] || undefined }, (r) => { drafts['c:from'] = drafts['c:subject'] = drafts['c:body'] = drafts['c:raw'] = ''; delete drafts['c:email']; composing = false; filter = 'open'; sel = r.id; setTimeout(() => { const t = S.threads.find((x) => x.id === r.id); if (t) analyse(t); }, 0); }) }, 'Receive email')));
 }
 function detail(t, u) {
   const d = deadlineState(S, t); const s = t.summary; const mine = u.type === 'lead' || t.owner === u.id; const dk = 'd:' + t.id;
@@ -80,15 +102,16 @@ function detail(t, u) {
     h('div', { class: 'si-actions', style: 'margin:8px 0 0' }, chip('info', CATEGORIES[t.category].label), chip('plain', STATUS[t.status]), dchip(d), s.upset ? chip('warn', 'Upset tone') : null, t.corrected ? chip('plain', 'Category corrected') : null),
     h('p', { class: 'si-sub', style: 'margin:8px 0 0' }, `From ${t.fromName} · ${t.owner ? 'Owner ' + USERS[t.owner].name : 'No owner yet'} · ${t.reason}`),
     warn && warn.id === t.id ? h('div', { class: 'si-warn' }, warn.text) : null,
-    h('div', { class: 'si-next' }, h('small', null, 'Summary (a draft: check it against the thread)'), s.ask,
-      h('div', { class: 'si-sub', style: 'margin:6px 0 0' }, [s.refs.length ? `References: ${s.refs.join(', ')}. ` : null, s.unit ? `${s.unit}. ` : null, s.amounts.length ? `Amounts: ${s.amounts.join(', ')}. ` : null, s.deadline ? `Customer asked for it ${s.deadline.text}. ` : null, `Request type: ${CATEGORIES[t.category].label.toLowerCase()}.`])),
+    aiPanel(t, u, s),
     hist.length ? h('p', { class: 'si-sub' }, `Earlier contact from this sender: ${hist.map((x) => `${x.id} (${x.subject})`).join('; ')}.`) : null,
     t.messages.map((m) => h('div', { class: 'si-msg ' + m.dir }, h('small', null, `${m.dir === 'in' ? m.from : m.from + ' (sent reply)'} · ${fmtT(m.at)}`), m.text)),
     t.note ? h('div', { class: 'si-reject' }, `Sent back: ${t.note}`) : null,
     t.status === 'approval' ? h('div', { class: 'si-warn' }, `Waiting for a team lead. ${t.approvalWhy}`) : null,
-    ['open', 'approval'].includes(t.status) ? [h('p', { class: 'si-sub', style: 'margin:12px 0 4px' }, 'Draft reply (review and edit before sending)'),
+    ['open', 'approval'].includes(t.status) ? [h('div', { class: 'si-draft-head' }, h('span', { class: 'si-sub', style: 'margin:0' }, 'Draft reply (review and edit before sending)'), t.draft.ai ? chip('info', `Drafted by ${t.draft.ai}${t.draft.tone ? ' · ' + t.draft.tone : ''}`) : chip('plain', 'Template draft')),
       field(dk, { class: 'si-draft', default: t.draft.text, maxlength: 1500, 'aria-label': 'Draft reply', disabled: !mine }, 'textarea'),
-      c.placeholders.length || c.risky.length ? h('div', { class: 'si-actions', style: 'margin:6px 0 0' }, c.placeholders.map((p) => chip('warn', `Fill in ${p}`)), c.risky.map((r) => chip('bad', `Needs approval: "${r}"`))) : null] : null,
+      c.placeholders.length || c.risky.length ? h('div', { class: 'si-actions', style: 'margin:6px 0 0' }, c.placeholders.map((p) => chip('warn', `Fill in ${p}`)), c.risky.map((r) => chip('bad', `Needs approval: "${r}"`))) : null,
+      AI.live && mine && t.status === 'open' ? h('div', { class: 'si-actions si-tones' }, aiBusy[t.id] === 'drafting' ? [h('span', { class: 'si-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { class: 'si-sub', style: 'margin:0' }, `${AI.label} is writing…`)]
+        : [h('button', { type: 'button', class: 'si-btn ghost small', onclick: () => rewrite(t, null, dk) }, t.draft.ai ? 'Write a fresh draft' : `Write with ${AI.label}`), ...TONES.map(([k, l]) => h('button', { type: 'button', class: 'si-btn ghost small', onclick: () => rewrite(t, k, dk) }, l))]) : null] : null,
     h('div', { class: 'si-actions' },
       !t.owner && ['open', 'approval'].includes(t.status) ? h('button', { type: 'button', class: 'si-btn', onclick: () => run('claim', { id: t.id }) }, 'Take it') : null,
       t.status === 'open' ? [h('button', { type: 'button', class: 'si-btn', onclick: () => sendFlow(t, dk) }, u.type !== 'lead' && (c.risky.length || CATEGORIES[t.category].approval) ? 'Send for approval' : 'Send reply'),
@@ -100,8 +123,29 @@ function detail(t, u) {
     t.status !== 'filtered' && t.status !== 'resolved' ? h('div', { class: 'si-actions' },
       field('cat:' + t.id, { class: 'si-select', default: t.category, 'aria-label': 'Category' }, 'select', Object.entries(CATEGORIES).map(([k, v]) => h('option', { value: k }, v.label))), h('button', { type: 'button', class: 'si-btn ghost small', onclick: () => run('reroute', { id: t.id, category: drafts['cat:' + t.id] || t.category }) }, 'Correct category'),
       field('as:' + t.id, { class: 'si-select', default: t.owner || 'ben', 'aria-label': 'Assign to' }, 'select', Object.values(USERS).map((x) => h('option', { value: x.id }, x.short))), h('button', { type: 'button', class: 'si-btn ghost small', onclick: () => run('assign', { id: t.id, to: drafts['as:' + t.id] || t.owner || 'ben' }) }, 'Assign')) : null,
-    t.status !== 'filtered' ? h('div', { class: 'si-actions' }, field('cr:' + t.id, { type: 'text', class: 'si-input grow', placeholder: 'Simulate the customer replying…', maxlength: 600, 'aria-label': 'Customer reply' }), h('button', { type: 'button', class: 'si-btn ghost small', onclick: () => run('customerReply', { id: t.id, text: drafts['cr:' + t.id] }, () => { delete drafts['cr:' + t.id]; delete drafts[dk]; }) }, 'Customer replies')) : null);
+    t.status !== 'filtered' ? h('div', { class: 'si-actions' }, field('cr:' + t.id, { type: 'text', class: 'si-input grow', placeholder: 'Simulate the customer replying…', maxlength: 600, 'aria-label': 'Customer reply' }), h('button', { type: 'button', class: 'si-btn ghost small', onclick: () => run('customerReply', { id: t.id, text: drafts['cr:' + t.id] }, () => { delete drafts['cr:' + t.id]; delete drafts[dk]; t.ai = null; t.aiSuggest = null; setTimeout(() => analyse(t), 0); }) }, 'Customer replies')) : null);
 }
+function aiPanel(t, u, s) {
+  const mine = u.type === 'lead' || t.owner === u.id; const a = t.ai;
+  const rules = h('div', { class: 'si-sub', style: 'margin:6px 0 0' }, [s.refs.length ? `References: ${s.refs.join(', ')}. ` : null, s.unit ? `${s.unit}. ` : null, s.amounts.length ? `Amounts: ${s.amounts.join(', ')}. ` : null, s.deadline ? `Customer asked for it ${s.deadline.text}. ` : null, `Request type: ${CATEGORIES[t.category].label.toLowerCase()}.`]);
+  if (aiBusy[t.id] === 'reading') return h('div', { class: 'si-next si-ai-box' }, h('small', null, `${AI.label} is reading the thread`), h('div', { class: 'si-reading' }, h('span', { class: 'si-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'Summarising, pulling out details, checking the category and drafting a reply…'));
+  if (!a) return h('div', { class: 'si-next' }, h('small', null, 'Summary from the rules (check it against the thread)'), s.ask, rules,
+    t.aiError ? h('p', { class: 'si-sub', style: 'margin:8px 0 0' }, t.aiError) : null,
+    AI.live && t.status !== 'filtered' ? h('div', { class: 'si-actions', style: 'margin:8px 0 0' }, h('button', { type: 'button', class: 'si-btn ghost small', onclick: () => analyse(t) }, `Read with ${AI.label}`)) : null);
+  const pct = Math.round(a.confidence * 100); const sugg = t.aiSuggest && CATEGORIES[t.aiSuggest];
+  const facts = [...a.refs.map((x) => ['Ref', x]), ...a.amounts.map((x) => ['Amount', x]), ...a.dates.map((x) => ['Date', x]), ...(a.deadline ? [['Deadline', a.deadline]] : [])];
+  return h('div', { class: 'si-next si-ai-box' },
+    h('div', { class: 'si-ai-head' }, h('small', null, `AI reading · ${a.provider}`), a.urgent ? chip('bad', 'Urgent') : null, chip(a.sentiment === 'upset' ? 'bad' : a.sentiment === 'concerned' ? 'warn' : 'plain', a.sentiment === 'upset' ? 'Upset' : a.sentiment === 'concerned' ? 'Concerned' : 'Calm'),
+      a.category ? chip('info', `${CATEGORIES[a.category].label} · ${pct}%`) : null),
+    h('p', { class: 'si-ai-sum' }, a.summary),
+    a.ask ? h('p', { class: 'si-sub', style: 'margin:4px 0 0' }, h('strong', null, 'They want: '), a.ask) : null,
+    facts.length ? h('div', { class: 'si-facts' }, facts.map(([k, v]) => h('span', { class: 'si-fact' }, h('b', null, k), v))) : null,
+    a.needs.length ? h('div', { class: 'si-needs' }, h('strong', null, 'Check before replying'), h('ul', null, a.needs.map((n) => h('li', null, n)))) : null,
+    sugg ? h('div', { class: 'si-suggest' }, h('span', null, `The rules filed this as ${CATEGORIES[t.category].label}, but ${a.provider} thinks it is ${sugg.label} (${pct}%): ${a.reason}`), mine ? h('button', { type: 'button', class: 'si-btn small', onclick: () => { run('reroute', { id: t.id, category: t.aiSuggest }, () => { t.aiSuggest = null; }); } }, 'Use suggestion') : null)
+      : t.aiRouted ? h('p', { class: 'si-sub', style: 'margin:8px 0 0' }, `No routing rule matched, so ${a.provider} chose the category (${pct}% confident).`) : null,
+    h('details', { class: 'si-rules' }, h('summary', null, 'What the rules found'), rules));
+}
+
 function sendFlow(t, dk) {
   if (drafts[dk] != null && drafts[dk] !== t.draft.text) { const e = act(S, who, 'editDraft', { id: t.id, text: drafts[dk] }); if (!e.ok) { toast = { ok: false, text: e.reason }; render(); return; } }
   run('send', { id: t.id }, () => { delete drafts[dk]; });
@@ -138,3 +182,4 @@ async function walk(sc) {
 
 $('reset').addEventListener('click', () => { stopWalk(); S = newState(); who = 'aisha'; tab = 'inbox'; toast = null; drafts = {}; warn = null; filter = 'open'; sel = 'T-202'; composing = false; render(); });
 render();
+aiStatus().then((st) => { AI = { ...st, checked: true }; render(); const t = S.threads.find((x) => x.id === sel); if (t && !t.ai) analyse(t); });

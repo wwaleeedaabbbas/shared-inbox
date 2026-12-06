@@ -263,3 +263,45 @@ export function runStep(S, st) {
   const p = { ...(st.payload || {}) }; if (p.id) p.id = resolveId(S, p.id);
   return act(S, st.as, st.action, p);
 }
+
+
+// ---- AI reading of a thread: summary, details, routing suggestion and a policy-aware draft (the rules above stay in charge)
+export const AI_MIN_CONFIDENCE = 0.6;
+const asList = (v, n = 6) => [...new Set((Array.isArray(v) ? v : []).map((x) => String(x).trim().slice(0, 60)).filter(Boolean))].slice(0, n);
+export function aiApply(S, userId, id, ai) {
+  const user = typeof userId === 'string' ? USERS[userId] : userId; const t = find(S, id);
+  if (!t) return { ok: false, reason: 'That thread does not exist.' };
+  const cat = CATEGORIES[ai.category] ? ai.category : null; const conf = Math.max(0, Math.min(1, Number(ai.confidence) || 0));
+  t.ai = { provider: String(ai.provider || 'AI'), summary: String(ai.summary || '').slice(0, 400), ask: String(ai.ask || '').slice(0, 200), refs: asList(ai.refs), amounts: asList(ai.amounts), dates: asList(ai.dates),
+    deadline: ai.deadline_text ? String(ai.deadline_text).slice(0, 60) : null, sentiment: ['calm', 'concerned', 'upset'].includes(ai.sentiment) ? ai.sentiment : 'calm', urgent: Boolean(ai.urgent),
+    needs: asList(ai.needs_info, 4), category: cat, confidence: conf, reason: String(ai.reason || '').slice(0, 160) };
+  let routed = '';
+  if (cat && cat !== t.category && conf >= AI_MIN_CONFIDENCE) {
+    if (t.category === 'triage' && t.status !== 'filtered') {
+      t.category = cat; const c = CATEGORIES[cat];
+      if (cat === 'automated') { t.status = 'filtered'; t.owner = null; } else if (!t.owner && c.owner) t.owner = c.owner;
+      t.reason = `No rule matched. The AI routed it to ${c.label} (${Math.round(conf * 100)}% confident): ${t.ai.reason}`; t.aiRouted = true;
+      routed = ` Routed to ${c.label}${t.owner ? `, owner ${USERS[t.owner].short}` : ''}.`;
+    } else t.aiSuggest = cat;
+  } else t.aiSuggest = null;
+  if (t.ai.urgent && t.category === 'maintenance') t.summary.urgent = true;
+  if (ai.draft && !t.draft.edited && t.status !== 'resolved') t.draft = { text: String(ai.draft).slice(0, 1500), edited: false, ai: t.ai.provider };
+  log(S, user, 'ai', `${t.ai.provider} read ${t.id}: ${t.ai.summary || 'summary ready'}${routed}`, t.id);
+  return { ok: true, message: `${t.ai.provider} read the thread.${routed}` };
+}
+export function aiSetDraft(S, userId, id, text, provider, tone) {
+  const user = typeof userId === 'string' ? USERS[userId] : userId; const t = find(S, id);
+  if (!t) return { ok: false, reason: 'That thread does not exist.' };
+  if (!owns(user, t)) return blocked(S, user, `${user.short} tried to rewrite the reply on ${t.id}, which belongs to ${t.owner ? USERS[t.owner].short : 'nobody yet'}.`);
+  if (!['open', 'approval'].includes(t.status)) return { ok: false, reason: 'There is no reply to rewrite on this thread.' };
+  t.draft = { text: String(text).slice(0, 1500), edited: false, ai: provider, tone }; if (t.status === 'approval') t.status = 'open';
+  return { ok: true, message: `New draft from ${provider}${tone ? ` (${tone})` : ''}. Review it before sending.` };
+}
+export const POLICIES = [
+  'Refunds, compensation and anything about liability need a team lead to approve the reply. Never promise them in a draft.',
+  'Emergency maintenance (leaks, flooding, no heating or hot water): an engineer calls within 2 hours to arrange access.',
+  'Non-urgent maintenance: a visit is booked within 3 working days, and the tenant gets a time slot by email.',
+  'Billing questions are answered within 1 working day. Deposit receipts are emailed within 2 working days.',
+  'Viewings run on weekdays from 10:00 to 16:00.',
+  'Complaints are reviewed personally by a team lead, who replies within 1 working day.',
+];

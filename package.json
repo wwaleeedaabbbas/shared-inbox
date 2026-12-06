@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Pixel AI Solutions: shared inbox copilot interactive demo (static, sample data)",
   "scripts": {
-    "test": "node --test tests/engine.test.mjs",
+    "test": "node --test tests/*.test.mjs",
     "start": "node scripts/dev-server.mjs"
   }
 }
