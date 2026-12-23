@@ -81,6 +81,6 @@ export default async function handler(req, res) {
     }
     return send(res, 400, { ok: false, reason: 'task' });
   } catch (e) {
-    return send(res, 502, { ok: false, reason: 'ai_unavailable' });
+    return send(res, 502, { ok: false, reason: 'ai_unavailable', why: e.details });
   }
 }

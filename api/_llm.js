@@ -83,12 +83,21 @@ async function openrouter({ system, user, json, maxTokens, temperature, referer 
   return { text, provider: 'OpenRouter', model: data?.model || model };
 }
 
+// A short code for why a provider failed. Fixed words only: provider error messages can carry account details.
+const WHY = [[/retention/i, 'data_retention'], [/use case/i, 'use_case_form'], [/model identifier|invalid model|model.{0,20}not found/i, 'model_id'], [/inference profile|on-demand/i, 'inference_profile'], [/marketplace|subscri/i, 'marketplace'], [/not authorized|access ?denied|have access/i, 'access_denied'], [/security token|signature|api ?key|authenticat|unrecognized/i, 'bad_credentials'], [/quota|throttl|too many/i, 'throttled'], [/cannot find|module/i, 'module_missing'], [/tim(ed )?out|abort/i, 'timeout']];
+function failureCode(provider, e) {
+  const m = String(e?.message || e);
+  if (/^(no_|bedrock_|openrouter_|gemini_|http_)[a-z0-9_]+$/.test(m)) return `${provider}:${m}`;
+  return `${provider}:${[e?.status, WHY.find(([re]) => re.test(m))?.[1] || 'error'].filter(Boolean).join('_')}`;
+}
+
 export async function callLLM(opts) {
   const o = { json: true, maxTokens: 900, temperature: 0.2, ...opts }; const errors = [];
   if (process.env.AI_MOCK === '1' && typeof o.mock === 'function') { await new Promise((r) => setTimeout(r, 900)); return { text: JSON.stringify(o.mock()), provider: 'Claude (mock)', model: 'mock' }; }   // local testing only
   for (const fn of [bedrock, openrouter, gemini]) {
-    try { return await fn(o); } catch (e) { errors.push(String(e.message || e)); }
+    try { return await fn(o); } catch (e) { errors.push(failureCode(fn.name, e)); }
   }
+  console.warn('ai providers failed', errors.join(' '));
   const err = new Error('all_providers_failed'); err.details = errors; throw err;
 }
 
