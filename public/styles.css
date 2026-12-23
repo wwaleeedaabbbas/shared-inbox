@@ -1,4 +1,4 @@
-@font-face{font-family:PixelSora;src:url('/pixel-sora.woff2') format('woff2');font-display:swap}
+@font-face{font-family:PixelSora;src:url('pixel-sora.woff2') format('woff2');font-display:swap}
 *{box-sizing:border-box}
 body{margin:0;background:#f7f8fa;font-family:PixelSora,system-ui,sans-serif;color:#252a34;line-height:1.6}
 .pxd{max-width:1240px;margin:auto;padding:0 28px 40px}

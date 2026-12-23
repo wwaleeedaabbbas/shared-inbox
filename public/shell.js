@@ -10,7 +10,7 @@
   };
   window.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input?.url || '';
-    if (!/\/api\/(ai|demo-ai)\b/.test(url) || init?.method !== 'POST') return real(input, init);
+    if (!/(^|\/)api\/(ai|demo-ai)\b/.test(url) || init?.method !== 'POST') return real(input, init);
     const t0 = performance.now(); const secs = () => ((performance.now() - t0) / 1000).toFixed(1) + 's';
     clearTimeout(hide); clearInterval(timer);
     show('AI is working…', secs(), true); timer = setInterval(() => show('AI is working…', secs(), true), 100);
