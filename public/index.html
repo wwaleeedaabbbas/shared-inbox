@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="--pxa:#1f5fbf">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,35 +12,40 @@
 <body>
   <header class="pxd pxd-brand">
     <a href="https://pixelaisolutions.com"><img src="pixel-p.svg" width="25" height="40" alt="">Pixel AI Solutions</a>
-    <a class="pxd-back" href="https://pixelaisolutions.com/services#shared-inbox-video">&larr; Back to services</a>
+    <button type="button" class="pxt-link" data-about>About</button>
+    <a class="pxd-back" href="https://pixelaisolutions.com/services#shared-inbox-video">All services</a>
   </header>
 
   <main class="pxd">
     <section class="pxd-hero">
-      <span class="pxd-badge">Live AI demo &middot; sample data</span>
       <h1>Every email has an owner, a summary, a draft reply and a deadline.</h1>
       <p>Try a shared inbox copilot. Watch an email get routed with the reason shown, review the summary and the prepared reply, see which threads are about to miss their deadline, and see how owners, approvals and routing rules keep two people from answering the same email.</p>
     </section>
-    <ol class="pxd-steps"><li>Choose your role</li><li>Route, review, reply</li><li>Check deadlines and the record</li></ol>
-    <p class="pxd-sample-note">An AI model (Claude on AWS Bedrock, with OpenRouter and Google Gemini as fallbacks) reads each thread: it summarises it, pulls out references, amounts and deadlines, suggests a category with its confidence, and drafts a reply that follows the company's reply policies. Fixed routing rules run first and stay in charge, and a person reviews and sends every reply: nothing is ever emailed. If the AI is unavailable, the rules-based copilot still works. Larkspur Property Services and its customers are invented (fixed sample time Tuesday 1 Dec, 10:00). Emails you paste are sent to the AI provider to be read, so please do not paste confidential ones.</p>
+
+    <section class="pxt-deck" aria-label="Demo controls">
+      <div class="pxt-group"><h2>View as</h2><div class="pxd-roles" id="roles" role="group" aria-label="Working as"></div></div>
+      <div class="pxt-tail">
+        <div class="pxd-swatches" id="swatches" role="group" aria-label="Inbox brand colour"></div>
+        <button type="button" class="pxt-reset" id="reset">Reset</button>
+        <button type="button" class="pxt-play" popovertarget="tours" aria-expanded="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M7 4.5l12 7.5-12 7.5z"/></svg>Watch it work</button>
+      </div>
+      <p class="pxd-small" id="role-note"></p>
+    </section>
+    <div id="tours" popover aria-label="Walk-throughs"><div class="pxd-list" id="scenarios"></div></div>
 
     <div class="pxd-columns">
-      <aside class="pxd-panel" aria-labelledby="who-title">
-        <h2 id="who-title">1. Who are you?</h2>
-        <div class="pxd-roles" id="roles" role="group" aria-label="Working as"></div>
-        <p class="pxd-small" id="role-note"></p>
-        <h3>Your brand colour</h3>
-        <div class="pxd-swatches" id="swatches" role="group" aria-label="Inbox brand colour"></div>
-        <h3>Guided walk-throughs</h3>
-        <div class="pxd-list" id="scenarios"></div>
-        <div class="pxd-actions"><button type="button" class="pxd-secondary" id="reset">Reset the demo</button></div>
-      </aside>
 
       <section class="pxd-stage" aria-label="Shared inbox copilot">
         <div class="pxd-caption" id="caption" role="status" aria-live="polite" hidden></div>
         <div class="si" id="portal" data-url="inbox.brightpath.team"></div>
       </section>
     </div>
+    <p class="pxt-foot"><span>Sample company and data. What you type may be sent to an AI model, so leave out anything confidential.</span><button type="button" data-about>How this demo works</button></p>
+    <dialog class="pxt-about" id="about" aria-labelledby="about-title">
+      <h2 id="about-title">How this demo works</h2>
+      <p>An AI model (Claude on AWS Bedrock, with OpenRouter and Google Gemini as fallbacks) reads each thread: it summarises it, pulls out references, amounts and deadlines, suggests a category with its confidence, and drafts a reply that follows the company's reply policies. Fixed routing rules run first and stay in charge, and a person reviews and sends every reply: nothing is ever emailed. If the AI is unavailable, the rules-based copilot still works. Larkspur Property Services and its customers are invented (fixed sample time Tuesday 1 Dec, 10:00). Emails you paste are sent to the AI provider to be read, so please do not paste confidential ones.</p>
+      <button type="button" data-close>Got it</button>
+    </dialog>
   </main>
   <script src="shell.js" defer></script>
   <script type="module" src="app.js"></script>

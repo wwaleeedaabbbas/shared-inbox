@@ -172,14 +172,15 @@ async function walk(sc) {
   for (let i = 0; i < sc.steps.length; i++) {
     const st = sc.steps[i]; who = st.as; tab = st.tab || tab; if (st.select) sel = st.select; toast = null; warn = null; if (st.action === 'receive') composing = false;
     const cap = $('caption'); cap.hidden = false; cap.replaceChildren(h('small', null, `${sc.title} · step ${i + 1} of ${sc.steps.length}`), st.caption);
-    render(); await wait(1700); if (my !== token) return;
+    render(); await PXT.lead(st); if (my !== token) return;
     const res = runStep(S, st); if (res.ok && st.action === 'receive') sel = res.id;
     if (st.action) toast = { ok: res.ok, text: res.ok ? res.message || res.warning || 'Done.' : res.reason }; if (res.warning) warn = { id: resolveId(S, st.payload.id), text: res.warning };
-    render(); await wait(2500); if (my !== token) return;
+    render(); await PXT.hold(); if (my !== token) return;
   }
-  const cap = $('caption'); cap.replaceChildren(h('small', null, 'Walk-through finished'), 'Now try it yourself: add a sample email, skip ahead an hour, or switch roles on the left.'); render();
+  const cap = $('caption'); cap.replaceChildren(h('small', null, 'Walk-through finished'), 'Now try it yourself: add a sample email, skip ahead an hour, or switch roles.'); render();
 }
 
 $('reset').addEventListener('click', () => { stopWalk(); S = newState(); who = 'aisha'; tab = 'inbox'; toast = null; drafts = {}; warn = null; filter = 'open'; sel = 'T-202'; composing = false; render(); });
 render();
 aiStatus().then((st) => { AI = { ...st, checked: true }; render(); const t = S.threads.find((x) => x.id === sel); if (t && !t.ai) analyse(t); });
+addEventListener('pxt:stop', stopWalk);
