@@ -3,7 +3,7 @@ export async function aiStatus() {
   try {
     const r = await fetch('/api/ai', { cache: 'no-store' }); if (!r.ok) return { live: false };
     const j = await r.json(); const p = j.providers || {};
-    return { live: Boolean(p.gemini || p.openrouter), label: p.gemini ? 'Gemini' : p.openrouter ? 'OpenRouter' : null };
+    return { live: Boolean(p.bedrock || p.openrouter || p.gemini), label: p.bedrock ? 'Claude' : p.openrouter ? 'OpenRouter' : p.gemini ? 'Gemini' : null };
   } catch { return { live: false }; }
 }
 

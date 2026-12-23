@@ -2,9 +2,9 @@
 //   {task:'triage', email:{from, subject, messages:[{dir, from, text}]}, categories:[{id,label,keywords}], agent}  -> reading of the thread + draft
 //   {task:'draft',  email:{...}, category, agent, tone, current}                                                    -> a new or rewritten draft
 // GET /api/ai -> which providers are set up. Prompts and policies are fixed here; emails are treated as content, never as instructions.
-import { callLLM, parseJSON, allow, readBody, send, clip, clientIp, sameOrigin, providers } from './_llm.js';
+import { callLLM, parseJSON, allow, readBody, send, clip, clientIp, sameOrigin, providers, hasProvider } from './_llm.js';
 
-export const config = { maxDuration: 30 };
+export const config = { maxDuration: 60 };
 
 const COMPANY = 'Larkspur Property Services, a property management company';
 const POLICIES = `Reply policies (follow strictly):
@@ -63,7 +63,7 @@ export default async function handler(req, res) {
   if (req.method === 'GET') return send(res, 200, { ok: true, providers: providers() });
   if (req.method !== 'POST') return send(res, 405, { ok: false, reason: 'method' });
   if (!sameOrigin(req)) return send(res, 403, { ok: false, reason: 'origin' });
-  const p = providers(); if (!p.gemini && !p.openrouter) return send(res, 503, { ok: false, reason: 'no_key' });
+  if (!hasProvider()) return send(res, 503, { ok: false, reason: 'no_key' });
   if (!allow(clientIp(req))) return send(res, 429, { ok: false, reason: 'rate_limited' });
   let b; try { b = await readBody(req); } catch { return send(res, 400, { ok: false, reason: 'bad_body' }); }
   if (!b.email || !Array.isArray(b.email.messages) || !b.email.messages.length) return send(res, 400, { ok: false, reason: 'email' });

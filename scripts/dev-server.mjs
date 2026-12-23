@@ -1,5 +1,5 @@
 // Local preview: serves public/ and runs api/ai.js like Vercel does. Optional keys in .env.local (git-ignored):
-//   GEMINI_API_KEY=...   OPENROUTER_API_KEY=...
+//   AWS_BEARER_TOKEN_BEDROCK=...   OPENROUTER_API_KEY=...   GEMINI_API_KEY=...   OPENROUTER_API_KEY=...
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ const { default: ai } = await import(new URL('api/ai.js', here));
 
 const root = fileURLToPath(new URL('public/', here));
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
-const allowed = new Set(['/index.html', '/app.js', '/engine.js', '/ai-client.js', '/styles.css', '/pixel-p.svg', '/pixel-sora.woff2']);
+const allowed = new Set(['/theme.css', '/shell.js', '/index.html', '/app.js', '/engine.js', '/ai-client.js', '/styles.css', '/pixel-p.svg', '/pixel-sora.woff2']);
 const port = Number(process.env.PORT) || 5180;
 
 createServer(async (req, res) => {

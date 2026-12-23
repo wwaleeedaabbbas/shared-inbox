@@ -7,5 +7,8 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "start": "node scripts/dev-server.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/bedrock-sdk": "^1.4.2"
   }
 }

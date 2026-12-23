@@ -1,17 +1,50 @@
-// Shared AI caller for the demo: Gemini first, OpenRouter as the fallback. Keys live only in Vercel environment variables:
-//   GEMINI_API_KEY      (Google AI Studio key)          GEMINI_MODEL      optional, default: gemini-flash-latest
-//   OPENROUTER_API_KEY  (openrouter.ai key)             OPENROUTER_MODEL  optional, default: openrouter/free
+// Shared AI caller for the demo: Claude on AWS Bedrock first, then OpenRouter, then Gemini.
+// Keys live only in Vercel environment variables:
+//   AWS_BEARER_TOKEN_BEDROCK   a Bedrock API key, or BEDROCK_AWS_ACCESS_KEY_ID + BEDROCK_AWS_SECRET_ACCESS_KEY
+//                              (Vercel reserves the plain AWS_ACCESS_KEY_ID names)
+//   BEDROCK_REGION             optional, default: us-east-1
+//   BEDROCK_MODEL_ID           optional, default: global.anthropic.claude-opus-5-6
+//   BEDROCK_EFFORT             optional, default: low (these are short interactive tasks)
+//   OPENROUTER_API_KEY         optional OPENROUTER_MODEL, default: openrouter/free
+//   GEMINI_API_KEY             optional GEMINI_MODEL, default: gemini-flash-latest
 // Nothing here logs prompts or answers.
 
 const GEMINI_URL = (m) => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`;
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-const TIMEOUT_MS = 22000;
+const TIMEOUT_MS = 14000;            // each fallback
+const BEDROCK_TIMEOUT_MS = 28000;    // the three together stay inside the 60s function limit
 
-export const providers = () => process.env.AI_MOCK === '1' ? { gemini: true, openrouter: false, mock: true } : ({ gemini: Boolean(process.env.GEMINI_API_KEY), openrouter: Boolean(process.env.OPENROUTER_API_KEY) });
+const bedrockReady = () => Boolean(process.env.AWS_BEARER_TOKEN_BEDROCK || (process.env.BEDROCK_AWS_ACCESS_KEY_ID && process.env.BEDROCK_AWS_SECRET_ACCESS_KEY));
+export const providers = () => process.env.AI_MOCK === '1'
+  ? { bedrock: true, openrouter: false, gemini: false, mock: true }
+  : { bedrock: bedrockReady(), openrouter: Boolean(process.env.OPENROUTER_API_KEY), gemini: Boolean(process.env.GEMINI_API_KEY) };
+export const hasProvider = () => { const p = providers(); return p.bedrock || p.openrouter || p.gemini; };
 
 async function timed(url, init) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), TIMEOUT_MS);
   try { return await fetch(url, { ...init, signal: ctl.signal }); } finally { clearTimeout(t); }
+}
+
+async function bedrock({ system, user, json, maxTokens }) {
+  if (!bedrockReady()) throw new Error('no_bedrock_key');
+  const { AnthropicBedrock } = await import('@anthropic-ai/bedrock-sdk');
+  const e = process.env;
+  const auth = e.AWS_BEARER_TOKEN_BEDROCK
+    ? { apiKey: e.AWS_BEARER_TOKEN_BEDROCK }
+    : { apiKey: null, awsAccessKey: e.BEDROCK_AWS_ACCESS_KEY_ID, awsSecretKey: e.BEDROCK_AWS_SECRET_ACCESS_KEY, awsSessionToken: e.BEDROCK_AWS_SESSION_TOKEN || null };
+  const client = new AnthropicBedrock({ awsRegion: e.BEDROCK_REGION || 'us-east-1', ...auth, timeout: BEDROCK_TIMEOUT_MS, maxRetries: 0 });
+  const model = e.BEDROCK_MODEL_ID || 'global.anthropic.claude-opus-5-6';
+  const m = await client.messages.create({
+    model,
+    max_tokens: maxTokens + 4000,     // thinking counts against this limit
+    system: system + (json ? '\nReturn only one JSON object, with no other text.' : ''),
+    messages: [{ role: 'user', content: user }],
+    ...(/claude-(opus|sonnet|haiku|fable)-5/.test(model) ? { output_config: { effort: e.BEDROCK_EFFORT || 'low' } } : {}),
+  });
+  if (m.stop_reason === 'refusal' || m.stop_reason === 'max_tokens') throw new Error(`bedrock_${m.stop_reason}`);
+  const text = m.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+  if (!text) throw new Error('bedrock_empty');
+  return { text, provider: 'Claude', model };
 }
 
 async function gemini({ system, user, json, maxTokens, temperature }) {
@@ -52,8 +85,8 @@ async function openrouter({ system, user, json, maxTokens, temperature, referer 
 
 export async function callLLM(opts) {
   const o = { json: true, maxTokens: 900, temperature: 0.2, ...opts }; const errors = [];
-  if (process.env.AI_MOCK === '1' && typeof o.mock === 'function') { await new Promise((r) => setTimeout(r, 900)); return { text: JSON.stringify(o.mock()), provider: 'Gemini (mock)', model: 'mock' }; }   // local testing only
-  for (const fn of [gemini, openrouter]) {
+  if (process.env.AI_MOCK === '1' && typeof o.mock === 'function') { await new Promise((r) => setTimeout(r, 900)); return { text: JSON.stringify(o.mock()), provider: 'Claude (mock)', model: 'mock' }; }   // local testing only
+  for (const fn of [bedrock, openrouter, gemini]) {
     try { return await fn(o); } catch (e) { errors.push(String(e.message || e)); }
   }
   const err = new Error('all_providers_failed'); err.details = errors; throw err;

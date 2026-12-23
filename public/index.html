@@ -7,6 +7,7 @@
   <meta name="description" content="Shared inbox copilot interactive workflow demo by Pixel AI Solutions. Sample data only.">
   <link rel="icon" href="/pixel-p.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
   <header class="pxd pxd-brand">
@@ -21,7 +22,7 @@
       <p>Try a shared inbox copilot. Watch an email get routed with the reason shown, review the summary and the prepared reply, see which threads are about to miss their deadline, and see how owners, approvals and routing rules keep two people from answering the same email.</p>
     </section>
     <ol class="pxd-steps"><li>Choose your role</li><li>Route, review, reply</li><li>Check deadlines and the record</li></ol>
-    <p class="pxd-sample-note">An AI model (Google Gemini, with OpenRouter as backup) reads each thread: it summarises it, pulls out references, amounts and deadlines, suggests a category with its confidence, and drafts a reply that follows the company's reply policies. Fixed routing rules run first and stay in charge, and a person reviews and sends every reply: nothing is ever emailed. If the AI is unavailable, the rules-based copilot still works. Larkspur Property Services and its customers are invented (fixed sample time Tuesday 1 Dec, 10:00). Emails you paste are sent to the AI provider to be read, so please do not paste confidential ones.</p>
+    <p class="pxd-sample-note">An AI model (Claude on AWS Bedrock, with OpenRouter and Google Gemini as fallbacks) reads each thread: it summarises it, pulls out references, amounts and deadlines, suggests a category with its confidence, and drafts a reply that follows the company's reply policies. Fixed routing rules run first and stay in charge, and a person reviews and sends every reply: nothing is ever emailed. If the AI is unavailable, the rules-based copilot still works. Larkspur Property Services and its customers are invented (fixed sample time Tuesday 1 Dec, 10:00). Emails you paste are sent to the AI provider to be read, so please do not paste confidential ones.</p>
 
     <div class="pxd-columns">
       <aside class="pxd-panel" aria-labelledby="who-title">
@@ -37,10 +38,11 @@
 
       <section class="pxd-stage" aria-label="Shared inbox copilot">
         <div class="pxd-caption" id="caption" role="status" aria-live="polite" hidden></div>
-        <div class="si" id="portal"></div>
+        <div class="si" id="portal" data-url="inbox.brightpath.team"></div>
       </section>
     </div>
   </main>
+  <script src="/shell.js" defer></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

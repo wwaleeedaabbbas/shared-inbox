@@ -30,20 +30,20 @@ Five guided walk-throughs play real actions through the same rules as a click.
 
 Invented sample data, and a public demo: please do not paste confidential material. The AI only sees what each feature sends it (described above), and a person stays in control of every action.
 
-## AI setup (Gemini, with OpenRouter as fallback)
+## AI setup
 
-The page calls `/api/ai`, a small Vercel function in `api/ai.js` (shared provider code in `api/_llm.js`). Keys are set in Vercel, never in the code:
+Providers are tried in this order: Claude on AWS Bedrock, then OpenRouter, then Google Gemini. With none configured, the demo runs on its built-in rules.
 
-| Variable | Where to get it | Notes |
-| --- | --- | --- |
-| `GEMINI_API_KEY` | Google AI Studio | Primary. Model: `GEMINI_MODEL` (optional, default `gemini-flash-latest`) |
-| `OPENROUTER_API_KEY` | openrouter.ai | Used when Gemini fails or is rate limited. Model: `OPENROUTER_MODEL` (optional, default `openrouter/free`) |
+Set these in Vercel (Project, Settings, Environment Variables), or in a git-ignored `.env.local` for `node scripts/dev-server.mjs` (run `npm install` first):
 
-Vercel: Project → Settings → Environment Variables → add the keys for Production → redeploy. With no keys the demo still works: it shows "AI off" and uses its built-in engine.
+- `AWS_BEARER_TOKEN_BEDROCK` (a Bedrock API key), or `BEDROCK_AWS_ACCESS_KEY_ID` and `BEDROCK_AWS_SECRET_ACCESS_KEY` (Vercel reserves the plain `AWS_` names)
+- optional: `BEDROCK_REGION` (default `us-east-1`), `BEDROCK_MODEL_ID` (default `global.anthropic.claude-opus-5-6`), `BEDROCK_EFFORT` (default `low`)
+- `OPENROUTER_API_KEY` (optional `OPENROUTER_MODEL`)
+- `GEMINI_API_KEY` (optional `GEMINI_MODEL`)
 
-Safeguards: prompts are fixed on the server and user content is treated as data; inputs are size-capped; only same-site requests are accepted; a best-effort rate limit applies per visitor; nothing is logged.
+In the AWS console, enable access to the model. Claude Opus 5.6 also needs Bedrock data retention turned on (30 days); if you need zero retention, set `BEDROCK_MODEL_ID=global.anthropic.claude-opus-5-5`.
 
-Local preview with the AI: put the keys in `.env.local` (git-ignored) and run `npm start`. To test the screens without keys, run with `AI_MOCK=1`, which returns canned answers (never set this on Vercel).
+`AI_MOCK=1` runs with canned AI answers for testing. Redeploy after changing variables.
 
 ## Run it
 
