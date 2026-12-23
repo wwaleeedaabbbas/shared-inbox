@@ -29,9 +29,10 @@ async function bedrock({ system, user, json, maxTokens }) {
   if (!bedrockReady()) throw new Error('no_bedrock_key');
   const { AnthropicBedrock } = await import('@anthropic-ai/bedrock-sdk');
   const e = process.env;
-  const auth = e.AWS_BEARER_TOKEN_BEDROCK
-    ? { apiKey: e.AWS_BEARER_TOKEN_BEDROCK }
-    : { apiKey: null, awsAccessKey: e.BEDROCK_AWS_ACCESS_KEY_ID, awsSecretKey: e.BEDROCK_AWS_SECRET_ACCESS_KEY, awsSessionToken: e.BEDROCK_AWS_SESSION_TOKEN || null };
+  // An IAM access key wins over a Bedrock API key: some AWS organisations block API keys outright.
+  const auth = e.BEDROCK_AWS_ACCESS_KEY_ID && e.BEDROCK_AWS_SECRET_ACCESS_KEY
+    ? { apiKey: null, awsAccessKey: e.BEDROCK_AWS_ACCESS_KEY_ID, awsSecretKey: e.BEDROCK_AWS_SECRET_ACCESS_KEY, awsSessionToken: e.BEDROCK_AWS_SESSION_TOKEN || null }
+    : { apiKey: e.AWS_BEARER_TOKEN_BEDROCK };
   const client = new AnthropicBedrock({ awsRegion: e.BEDROCK_REGION || 'us-east-1', ...auth, timeout: BEDROCK_TIMEOUT_MS, maxRetries: 0 });
   const model = e.BEDROCK_MODEL_ID || 'global.anthropic.claude-opus-5-6';
   const m = await client.messages.create({
