@@ -1,7 +1,7 @@
 // The shared stage around every Pixel demo. It knows nothing about a demo's data; it adds four things:
 //   1. a field of pixels behind the product that answers the pointer, a colour change and each finished action
 //   2. motion between renders: the demos rebuild their screen on every change, this carries things from old place to new
-//   3. the walk-through player: a cursor that moves, types and presses, with pause, next and close
+//   3. the walk-through player: a cursor that moves, types and presses, with pause and close
 //   4. a small pill that says which AI model is working and for how long
 // Everything reads the live DOM and animates transform/opacity only. With reduced motion on, nothing travels.
 (() => {
@@ -160,7 +160,7 @@
   }
 
   // ---------------------------------------------------------------- 3. walk-throughs
-  const T = { on: false, paused: false, skip: false, run: 0, bar: null, steps: 0, step: 0, title: '' };
+  const T = { on: false, paused: false, skip: false, run: 0, bar: null, title: '' };
   const cursor = el('div', 'pxt-cursor'); cursor.setAttribute('aria-hidden', 'true');
   cursor.innerHTML = '<svg viewBox="0 0 26 30" width="26" height="30"><path d="M3 2v20.5l5.4-4.6 3.5 8.6 4.2-1.8-3.5-8.3 7.2-.5z" fill="#15131a" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>';
   let at = { x: innerWidth / 2, y: innerHeight * .8 };
@@ -217,26 +217,23 @@
   function mountPlayer() {
     const cap = doc.getElementById('caption'); if (!cap) return;
     const bar = T.bar = el('section', 'pxt-player'); bar.setAttribute('aria-label', 'Walk-through'); bar.hidden = true;
-    const segs = el('div', 'pxt-segs'), row = el('div', 'pxt-row'), act = el('div', 'pxt-acts');
+    const row = el('div', 'pxt-row'), act = el('div', 'pxt-acts');
     const b = (cls, label, icon, fn) => { const e = el('button', cls); e.type = 'button'; e.setAttribute('aria-label', label); e.title = label; e.innerHTML = icon; e.addEventListener('click', fn); act.append(e); return e; };
     const I = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
     const PAUSE = I('M7 5h3.5v14H7zM13.5 5H17v14h-3.5z'), PLAY = I('M8 5l11 7-11 7z');
-    const toggle = b('pxt-ic', 'Pause', PAUSE, () => { T.paused = !T.paused; toggle.innerHTML = T.paused ? PLAY : PAUSE; toggle.title = T.paused ? 'Play' : 'Pause'; toggle.setAttribute('aria-label', toggle.title); T.fill?.[T.paused ? 'pause' : 'play'](); });
-    const next = b('pxt-ic', 'Next step', I('M6 5l9 7-9 7zM16 5h2.5v14H16z'), () => { T.skip = true; T.fill?.finish(); if (T.paused) toggle.click(); });
+    const toggle = b('pxt-ic', 'Pause', PAUSE, () => { T.paused = !T.paused; toggle.innerHTML = T.paused ? PLAY : PAUSE; toggle.title = T.paused ? 'Play' : 'Pause'; toggle.setAttribute('aria-label', toggle.title); });
     const more = b('pxt-more', 'Watch the next walk-through', '', () => { const list = [...doc.querySelectorAll('#scenarios button')]; list[(list.findIndex((x) => x.textContent.startsWith(T.title)) + 1) % list.length]?.click(); }); more.hidden = true;
     b('pxt-ic', 'Close', I('M6.4 5L12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4L12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z'), () => stop());
-    cap.hidden = true; row.append(cap, act); bar.append(segs, row); doc.body.append(bar);
+    cap.hidden = true; row.append(cap, act); bar.append(row); doc.body.append(bar);
     const read = () => {
       const small = cap.querySelector('small')?.textContent || '', m = small.match(/^(.*) · step (\d+) of (\d+)/), done = /finished/i.test(small);
       if (cap.hidden) { end(); return; }
       if (m) {
         const fresh = !T.on || T.title !== m[1] || +m[2] === 1;
         if (fresh) { T.paused = false; toggle.innerHTML = PAUSE; const w = win(); if (w) { const y = w.getBoundingClientRect().top; if (y < 60 || y > 150) scrollTo({ top: scrollY + y - 78, behavior: still() ? 'auto' : 'smooth' }); } }
-        Object.assign(T, { on: true, title: m[1], step: +m[2], steps: +m[3] }); root.classList.add('pxt-touring'); bar.hidden = false;
-        segs.replaceChildren(...Array.from({ length: T.steps }, (_, i) => { const s = el('i', i < T.step - 1 ? 'done' : ''); s.append(el('b')); return s; }));
-        const fill = segs.children[T.step - 1]?.firstChild; if (fill) T.fill = fill.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: reading(cap.textContent) + 900, fill: 'forwards' });
-      } else if (done) { [...segs.children].forEach((s) => { s.className = 'done'; }); cursor.classList.remove('on'); T.on = false; root.classList.remove('pxt-touring'); if (!quiet) field.ring(innerWidth / 2, innerHeight - 60, true, 900); }
-      toggle.hidden = next.hidden = !T.on; more.hidden = T.on || doc.querySelectorAll('#scenarios button').length < 2; more.textContent = 'Watch the next one';
+        Object.assign(T, { on: true, title: m[1] }); root.classList.add('pxt-touring'); bar.hidden = false;
+      } else if (done) { cursor.classList.remove('on'); T.on = false; root.classList.remove('pxt-touring'); if (!quiet) field.ring(innerWidth / 2, innerHeight - 60, true, 900); }
+      toggle.hidden = !T.on; more.hidden = T.on || doc.querySelectorAll('#scenarios button').length < 2; more.textContent = 'Watch the next one';
     };
     new MutationObserver(read).observe(cap, { childList: true, attributes: true, attributeFilter: ['hidden'] });
     // touching the product takes over from the tour
