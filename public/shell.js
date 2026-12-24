@@ -277,7 +277,7 @@
       if (!live || my !== T.run) return;
       if (s.click) { const b = find(s.click); if (b) { await glide(b, my); await tap(b, my); if (!live || my !== T.run) return; b.click(); await new Promise((r) => setTimeout(r, 200)); if (!live) return; } }
       if (s.until) { const limit = performance.now() + 30000; while (!s.until() && performance.now() < limit) { await new Promise((r) => setTimeout(r, 120)); if (!live) return; } }
-      const result = s.show?.(); if (result) { await new Promise((r) => setTimeout(r, 60)); const r = result.getBoundingClientRect(); if (r.top < 60 || r.top > innerHeight - 260) scrollTo({ top: scrollY + r.top - 90, behavior: still() ? 'auto' : 'smooth' }); }
+      const result = s.show?.(); if (result) { await new Promise((r) => setTimeout(r, 60)); const r = result.getBoundingClientRect(); if (r.top < 60 || r.top > innerHeight - 260 || r.bottom > innerHeight - 170) scrollTo({ top: scrollY + r.top - 90, behavior: still() ? 'auto' : 'smooth' }); }
       T.skip = false; await sleep(Math.max(1500, reading(s.say) - (performance.now() - t0) * .5)); if (!live || my !== T.run) return;
     }
     removeEventListener('pxt:stop', off); put('Walk-through finished', finish);
