@@ -251,7 +251,7 @@
     await sleep(520); if (my !== T.run) return;
     const { button, input, words } = aim(st || {}); T.mark = st?.payload?.itemId || st?.payload?.source || '';
     if (input && words) await type(input, words, my, (i, v) => { i.value = v; });
-    const target = button || (st?.tab && win()?.querySelector('[role=tab][aria-selected=true]')); if (my !== T.run) return;
+    const target = button || (!(input && words) && st?.tab && win()?.querySelector('[role=tab][aria-selected=true]')); if (my !== T.run) return;
     if (target) { await glide(target, my); if (button) await tap(button, my); }
     await sleep(Math.max(0, reading(cap) * .5 - (performance.now() - t0)));
     if (my === T.run && snap) snap = capture();
@@ -275,7 +275,7 @@
       await sleep(560); if (!live || my !== T.run) return;
       if (s.into) { const i = s.into(); if (i) { if (i.tagName === 'SELECT' || i.type === 'date') { await glide(i, my); await tap(i, my); if (my === T.run) set(i, s.text); } else await type(i, s.text, my, set); } }
       if (!live || my !== T.run) return;
-      if (s.click) { const b = find(s.click); if (b) { await glide(b, my); await tap(b, my); if (!live || my !== T.run) return; b.click(); } }
+      if (s.click) { const b = find(s.click); if (b) { await glide(b, my); await tap(b, my); if (!live || my !== T.run) return; b.click(); await new Promise((r) => setTimeout(r, 200)); if (!live) return; } }
       if (s.until) { const limit = performance.now() + 30000; while (!s.until() && performance.now() < limit) { await new Promise((r) => setTimeout(r, 120)); if (!live) return; } }
       const result = s.show?.(); if (result) { await new Promise((r) => setTimeout(r, 60)); const r = result.getBoundingClientRect(); if (r.top < 60 || r.top > innerHeight - 260) scrollTo({ top: scrollY + r.top - 90, behavior: still() ? 'auto' : 'smooth' }); }
       T.skip = false; await sleep(Math.max(1500, reading(s.say) - (performance.now() - t0) * .5)); if (!live || my !== T.run) return;
