@@ -25,6 +25,19 @@ async function timed(url, init) {
   try { return await fetch(url, { ...init, signal: ctl.signal }); } finally { clearTimeout(t); }
 }
 
+// AWS answers 429 when the account's per-minute quota is used up. It is quick to say so and quick to recover,
+// so wait briefly and ask again: once when another provider can take over, twice when none can.
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+export async function retryBusy(run, waits, budget = BEDROCK_TIMEOUT_MS) {
+  const start = Date.now();
+  for (let i = 0; ; i++) {
+    try { return await run(Math.max(1000, budget - (Date.now() - start))); } catch (e) {
+      if (e?.status !== 429 || i >= waits.length) throw e;
+      await pause(waits[i] * (0.75 + Math.random() / 2));      // spread out, so visitors do not all retry together
+    }
+  }
+}
+
 async function bedrock({ system, user, json, maxTokens }) {
   if (!bedrockReady()) throw new Error('no_bedrock_key');
   const { AnthropicBedrock } = await import('@anthropic-ai/bedrock-sdk');
@@ -35,13 +48,15 @@ async function bedrock({ system, user, json, maxTokens }) {
     : { apiKey: e.AWS_BEARER_TOKEN_BEDROCK };
   const client = new AnthropicBedrock({ awsRegion: e.BEDROCK_REGION || 'us-east-1', ...auth, timeout: BEDROCK_TIMEOUT_MS, maxRetries: 0 });
   const model = e.BEDROCK_MODEL_ID || 'global.anthropic.claude-opus-5-6';
-  const m = await client.messages.create({
+  const thinks = /claude-(opus|sonnet|haiku|fable)-5/.test(model);
+  const waits = e.OPENROUTER_API_KEY || e.GEMINI_API_KEY ? [1200] : [1200, 3000];
+  const m = await retryBusy((timeout) => client.messages.create({
     model,
-    max_tokens: maxTokens + 4000,     // thinking counts against this limit
+    max_tokens: maxTokens + (thinks ? 4000 : 600),     // AWS counts all of this against the quota up front; thinking needs the extra room
     system: system + (json ? '\nReturn only one JSON object, with no other text.' : ''),
     messages: [{ role: 'user', content: user }],
-    ...(/claude-(opus|sonnet|haiku|fable)-5/.test(model) ? { output_config: { effort: e.BEDROCK_EFFORT || 'low' } } : {}),
-  });
+    ...(thinks ? { output_config: { effort: e.BEDROCK_EFFORT || 'low' } } : {}),
+  }, { timeout }), waits);
   if (m.stop_reason === 'refusal' || m.stop_reason === 'max_tokens') throw new Error(`bedrock_${m.stop_reason}`);
   const text = m.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
   if (!text) throw new Error('bedrock_empty');
@@ -96,7 +111,11 @@ export async function callLLM(opts) {
   const o = { json: true, maxTokens: 900, temperature: 0.2, ...opts }; const errors = [];
   if (process.env.AI_MOCK === '1' && typeof o.mock === 'function') { await new Promise((r) => setTimeout(r, 900)); return { text: JSON.stringify(o.mock()), provider: 'Claude (mock)', model: 'mock' }; }   // local testing only
   for (const fn of [bedrock, openrouter, gemini]) {
-    try { return await fn(o); } catch (e) { errors.push(failureCode(fn.name, e)); }
+    try {
+      const out = await fn(o);
+      if (errors.length) console.warn('ai fell back to', out.provider, errors.join(' '));
+      return out;
+    } catch (e) { errors.push(failureCode(fn.name, e)); }
   }
   console.warn('ai providers failed', errors.join(' '));
   const err = new Error('all_providers_failed'); err.details = errors; throw err;
@@ -110,14 +129,18 @@ export function parseJSON(text) {
 
 // ---- best-effort abuse limits (per server instance)
 const hits = new Map(); let day = '', dayCount = 0;
-export function allow(ip, perTen = 30, perDay = 800) {
-  const now = Date.now(), d = new Date().toISOString().slice(0, 10);
+const recent = (key, now) => (hits.get(key) || []).filter((t) => now - t < 600000);
+// pixelaisolutions.com passes demo requests on from one address, with a daily code for each visitor. Count by that code,
+// and also cap the address itself, because anyone can send the header.
+export function allow(req, perTen = 30, perAddress = 200, perDay = 800) {
+  const now = Date.now(), d = new Date().toISOString().slice(0, 10), ip = clientIp(req), code = req.headers['x-pixel-visitor'];
   if (d !== day) { day = d; dayCount = 0; }
   if (dayCount >= perDay) return false;
-  const list = (hits.get(ip) || []).filter((t) => now - t < 600000);
-  if (list.length >= perTen) { hits.set(ip, list); return false; }
-  list.push(now); hits.set(ip, list); dayCount++;
+  const limits = /^[a-f0-9]{32}$/.test(code || '') ? [[`${ip} ${code}`, perTen], [`via ${ip}`, perAddress]] : [[ip, perTen]];
+  if (limits.some(([key, max]) => recent(key, now).length >= max)) return false;
   if (hits.size > 5000) hits.clear();
+  for (const [key] of limits) hits.set(key, [...recent(key, now), now]);
+  dayCount++;
   return true;
 }
 
